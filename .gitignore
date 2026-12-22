@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+.vercel/
+storage-map-app/.vercel/
+# 舊的圖示，沒在用
+storage-map-app/glass-*.png
+storage-map-app/folder-*.png
+storage-map-app/icon-*.png

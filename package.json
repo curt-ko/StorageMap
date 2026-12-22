@@ -1,0 +1,11 @@
+{
+  "name": "storage-map",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node icons.mjs && python3 build.py"
+  },
+  "devDependencies": {
+    "@master/icons": "1.0.7"
+  }
+}
