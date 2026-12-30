@@ -71,7 +71,7 @@ P
 }
 if [[ "$1" == "dock" ]]; then
   dock
-  cp "$SRC/scan.py" "$SRC/move.py" "$DST/"
+  cp "$SRC/scan.py" "$SRC/move.py" "$SRC/health.py" "$DST/"
   open "$HOME/Applications/儲存地圖/儲存地圖.app"
   echo "好了。以後用 Dock 上的「儲存地圖」打開；搬東西時圖示下面有進度條。"; exit 0
 fi
@@ -105,7 +105,7 @@ if [[ "$1" == "remove" ]]; then
 fi
 /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 7))' || { echo "需要 Python 3：請先執行 xcode-select --install"; exit 1; }
 mkdir -p "$DST" "$HOME/Applications" "$HOME/Library/LaunchAgents"
-cp "$SRC/scan.py" "$SRC/move.py" "$SRC/index.html" "$DST/"
+cp "$SRC/scan.py" "$SRC/move.py" "$SRC/health.py" "$SRC/index.html" "$DST/"
 T="$(mktemp -d)"
 cat > "$T/a.applescript" <<'A'
 on run

@@ -3,7 +3,7 @@
 import { writeFileSync, readFileSync } from 'node:fs';
 import {
   renderSvg, ArrowLeftRight, Check, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Cloud, Copy, Dashboard,
-  ExternalLink, Folder, FolderDown, FolderOpen, Grid, HardDrive, Home, InfoCircle, Laptop, List, MoreHorizontal, PanelLeft, Refresh,
+  ExternalLink, Folder, HeartPulse, FolderDown, FolderOpen, Grid, HardDrive, Home, InfoCircle, Laptop, List, MoreHorizontal, PanelLeft, Refresh,
   Search, Settings, Smartphone, SortDescending, Star, Trash, Upload, Unlink, X,
 } from '@master/icons';
 
@@ -12,7 +12,7 @@ const map = {
   finder: ExternalLink, laptop: Laptop, disk: HardDrive, cloud: Cloud, clock: Clock, star: Star, swap: ArrowLeftRight, search: Search,
   x: X, right: ChevronRight, left: ChevronLeft, down: ChevronDown, up: ChevronUp, grid: Grid, list: List, map: Dashboard,
   sort: SortDescending, move: FolderDown, copy: Copy, info: InfoCircle, more: MoreHorizontal, side: PanelLeft, check: Check,
-  folder: Folder, open: FolderOpen, sel: CheckCircle, phone: Smartphone, trash: Trash, rel: Refresh, home: Home, gear: Settings, share: Upload, unlink: Unlink,
+  folder: Folder, open: FolderOpen, sel: CheckCircle, phone: Smartphone, trash: Trash, rel: Refresh, home: Home, gear: Settings, share: Upload, unlink: Unlink, pulse: HeartPulse,
 };
 const out = {}, sw = {};
 for (const [k, icon] of Object.entries(map)) {

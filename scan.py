@@ -74,6 +74,13 @@ def put(name, text):
     push(name, text)
 
 
+def zipped(v, text):
+    """壓縮後再送（約剩 1/5）。保留空的 files，舊版網頁拿到也不會出錯"""
+    import gzip
+    z = base64.b64encode(gzip.compress(text.encode("utf-8", "replace"), 6)).decode()
+    return '{"v":%d,"files":[],"z":"%s"}' % (v, z)
+
+
 def save(name, text):
     p = os.path.join(OUT, name)
     with open(p + ".tmp", "w", encoding="utf-8", errors="replace") as f:
@@ -87,6 +94,24 @@ def load(name, default):
             return json.load(f)
     except (OSError, ValueError):
         return default
+
+
+DINFO = {}
+
+
+def dinfo(p):
+    """diskutil 的磁碟資料。同一次接上只問一次（每次都問要 0.1～0.3 秒）"""
+    try:
+        key = (p, os.stat(p).st_dev)
+    except OSError:
+        return {}
+    if key not in DINFO:
+        try:
+            r = subprocess.run(["diskutil", "info", "-plist", p], capture_output=True, timeout=15)
+            DINFO[key] = plistlib.loads(r.stdout) if r.returncode == 0 else {}
+        except Exception:
+            DINFO[key] = {}
+    return DINFO[key]
 
 
 def mounted():
@@ -108,11 +133,7 @@ def mounted():
             top = []
         if "Backups.backupdb" in top or "backup_manifest.plist" in top or any(x.endswith((".backup", ".previous")) for x in top):
             continue
-        try:
-            r = subprocess.run(["diskutil", "info", "-plist", p], capture_output=True, timeout=15)
-            d = plistlib.loads(r.stdout) if r.returncode == 0 else {}
-        except Exception:
-            d = {}
+        d = dinfo(p)
         if not d or d.get("BusProtocol") == "Disk Image" or d.get("Internal") and not (d.get("Ejectable") or d.get("Removable") or d.get("RemovableMedia")):
             continue
         out.append({"name": n, "path": p, "uid": d.get("VolumeUUID") or d.get("DiskUUID") or ""})
@@ -151,23 +172,23 @@ refresh()
 
 
 def walk(loc):
-    """回傳 [[資料夾, [[檔名, 大小, 時間], …]], …] 和讀不到的資料夾"""
+    """回傳 [[資料夾, [[檔名, 大小, 時間], …]], …] 和讀不到的資料夾。
+    同時讀好幾個資料夾：外接硬碟和雲端硬碟一次讀一個太慢"""
     root, res, bad = loc["path"], [], []
     loc["local"], loc["hid"] = 0, []         # 雲端檔案暫存在 Mac 的大小；沒有列出來的資料夾
-    stack = [("", root)]
-    while stack:
-        rel, p = stack.pop()
-        files = []
+    kind = loc["kind"]
+
+    def one(rel, p):
+        files, subs, hid, local = [], [], [], 0
         try:
             it = list(os.scandir(p))
         except OSError:
-            bad.append(rel or "/")
-            continue
+            return rel, None, subs, hid, local
         for e in it:
             n = e.name
             if n.startswith(".") or n == "Icon\r":
-                if loc["kind"] == "mac" and n != ".Trash":
-                    loc["hid"].append((rel + "/" + n if rel else n, e.path))
+                if kind == "mac" and n != ".Trash":
+                    hid.append((rel + "/" + n if rel else n, e.path))
                 continue
             try:
                 if e.is_symlink():
@@ -175,24 +196,70 @@ def walk(loc):
                 if e.is_dir(follow_symlinks=False):
                     if n == BOX or n.endswith(".搬移中"):
                         continue
-                    if n in SKIP and (loc["kind"] != "mac" or rel == "" or n == "node_modules"):
+                    if n in SKIP and (kind != "mac" or rel == "" or n == "node_modules"):
                         if rel or n == "node_modules":
-                            loc["hid"].append((rel + "/" + n if rel else n, e.path))
+                            hid.append((rel + "/" + n if rel else n, e.path))
                         continue
                     if n.lower().endswith(NOGO):
-                        loc["hid"].append((rel + "/" + n if rel else n, e.path))
+                        hid.append((rel + "/" + n if rel else n, e.path))
                         continue
-                    stack.append((rel + "/" + n if rel else n, e.path))
+                    subs.append((rel + "/" + n if rel else n, e.path))
                 else:
                     s = e.stat(follow_symlinks=False)
-                    z = s.st_size if loc["kind"] == "cloud" else min(s.st_size, s.st_blocks * 512) if loc["kind"] == "mac" else s.st_size
-                    if loc["kind"] == "cloud":
-                        loc["local"] += s.st_blocks * 512
+                    z = s.st_size if kind == "cloud" else min(s.st_size, s.st_blocks * 512) if kind == "mac" else s.st_size
+                    if kind == "cloud":
+                        local += s.st_blocks * 512
                     files.append([unicodedata.normalize("NFC", n), z, int(s.st_mtime)])
             except OSError:
                 pass
+        return rel, files, subs, hid, local
+
+    def got(r):
+        rel, files, subs, hid, local = r
+        if files is None:
+            bad.append(rel or "/")
+            return []
+        loc["hid"].extend(hid)
+        loc["local"] += local
         res.append([unicodedata.normalize("NFC", rel), files])
+        return subs
+
+    n = WALKERS.get(kind, 1)
+    if n <= 1:                  # 本機和外接硬碟：一個一個讀最快
+        stack = [("", root)]
+        while stack:
+            stack.extend(got(one(*stack.pop())))
+        return res, bad
+    import queue, threading
+    q, lock, left = queue.Queue(), threading.Lock(), [1]
+    q.put(("", root))
+
+    def worker():
+        while True:
+            x = q.get()
+            if x is None:
+                return
+            try:
+                r = one(*x)
+            except Exception:
+                r = (x[0], None, [], [], 0)
+            with lock:
+                subs = got(r)
+                left[0] += len(subs) - 1
+                for y in subs:
+                    q.put(y)
+                if left[0] == 0:
+                    for _ in range(n):
+                        q.put(None)
+    ts = [threading.Thread(target=worker, daemon=True) for _ in range(n)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
     return res, bad
+
+
+WALKERS = {"cloud": 12}     # 雲端硬碟每讀一個資料夾都要等網路，同時讀 12 個
 
 
 PROBE = {}
@@ -529,16 +596,35 @@ def scan(force=()):
         state["syst"], changed = sysd.get("t"), True
     if b and not app.get("key") and not (os.path.exists(os.path.join(b, "data.json")) and os.path.exists(os.path.join(b, "files.json"))):
         changed = True
+    hs = None
+    try:                        # 硬碟健康：每分鐘取樣，畫面 15 分鐘更新一次
+        import health
+        hd = health.sample()
+        if hd and hd.get("t", 0) - state.get("ht", 0) > 900:
+            state["ht"], changed = hd["t"], True
+        hs = health.summary(hd)
+    except Exception as e:
+        print("硬碟健康：", e)
     if changed or not os.path.exists(os.path.join(OUT, "data.js")):
         cats = [load("cache_%s.json" % x["id"], []) if c is None else c for x, c in zip(LOCS, cats)]
         trees, files, totals = build(LOCS, cats)
         v = int(time.time())
-        data = {"v": v, "check": int(time.time()), "locs": meta, "trees": trees, "totals": totals, "app": link, "sys": sysd}
+        data = {"v": v, "check": int(time.time()), "locs": meta, "trees": trees, "totals": totals, "app": link, "sys": sysd, "health": hs}
         j = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":"))
-        save("files.js", "window.SM_FILES(%s)" % j({"v": v, "files": files}))
-        save("data.js", "window.SM_DATA(%s)" % j(data))
+        fj = j(files)
+        fh = hashlib.sha1(fj.encode("utf-8", "replace")).hexdigest()
+        up = [("data.json", None)]
+        if fh != state.get("fh") or not os.path.exists(os.path.join(OUT, "files.js")):
+            state["fh"], state["fv"] = fh, v           # 檔案清單沒變就不重送（最大的一份）
+            save("files.js", 'window.SM_FILES({"v":%d,"files":%s})' % (v, fj))
+            ft = '{"v":%d,"files":%s}' % (v, fj)
+            up.append(("files.json", ft if os.path.exists(os.path.join(OUT, "nozip")) else zipped(v, ft)))
+        data["fv"] = state.get("fv", v)
+        dj = j(data)
+        save("data.js", "window.SM_DATA(%s)" % dj)
+        up[0] = ("data.json", dj)
         with concurrent.futures.ThreadPoolExecutor(2) as p:
-            list(p.map(lambda x: put(*x), (("files.json", j({"v": v, "files": files})), ("data.json", j(data)))))
+            list(p.map(lambda x: put(*x), up))
         save("ping.js", "window.SM_PING(%d,%d)" % (v, int(time.time())))
         state["v"] = v
     else:

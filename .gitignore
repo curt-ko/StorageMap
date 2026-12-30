@@ -6,3 +6,5 @@ storage-map-app/.vercel/
 storage-map-app/glass-*.png
 storage-map-app/folder-*.png
 storage-map-app/icon-*.png
+__pycache__/
+nozip

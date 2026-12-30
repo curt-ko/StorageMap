@@ -32,7 +32,9 @@ function gotState(t){const o=JSON.parse(t);seen=Date.now();J=(o.q&&o.q.jobs||[])
 /* 雲端容量：整個 Google 帳戶的上限和用量，跟相簿、Gmail 共用 */
 function quota(){if(D&&QT&&QT[0]>0){const l=D.locs.find(l=>l.kind==="cloud");if(l)l.vol=[QT[0],QT[1],Math.max(0,QT[0]-QT[1])]}}
 function loadData(){if(LOCAL)return script("data.js").catch(fail);if(busyD)return;busyD=true;return api("getData").then(t=>{busyD=false;if(!t){err="還沒有目錄。請在 Mac 上開啟「儲存地圖」，第一次掃描完成後這裡就會出現。";ban();return}keep("data",t);const c=S.check;SM_DATA(JSON.parse(t));if(c)D.check=c;loadFiles()}).catch(e=>{busyD=false;fail(e)})}
-function loadFiles(){if(F&&D&&F.v===D.v||busyF)return busyF||Promise.resolve();return busyF=(LOCAL?script("files.js"):api("getFiles").then(t=>{if(t){keep("files",t);SM_FILES(JSON.parse(t))}}).catch(e=>F?null:kept("files").then(t=>{if(t)SM_FILES(JSON.parse(t));else throw e}))).catch(fail).then(()=>{busyF=null})}
+/* 檔案清單是壓縮後送來的（約剩 1/5），在這裡解開 */
+const unz=t=>{const o=JSON.parse(t);if(!o.z)return Promise.resolve(o);const b=Uint8Array.from(atob(o.z),c=>c.charCodeAt(0));return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text().then(JSON.parse)};
+function loadFiles(){if(F&&D&&F.v===(D.fv||D.v)||busyF)return busyF||Promise.resolve();return busyF=(LOCAL?script("files.js"):api("getFiles").then(t=>{if(t){keep("files",t);return unz(t).then(SM_FILES)}}).catch(e=>F?null:kept("files").then(t=>{if(t)return unz(t).then(SM_FILES);throw e}))).catch(fail).then(()=>{busyF=null})}
 let OKT=Date.now();
 /* 網頁放著很久（整晚）時，Google 的連線可能卡住不回應：每次最多等 30 秒，連續 3 分鐘沒更新就整頁重新載入 */
 const tmo=p=>Promise.race([p,new Promise((_,n)=>setTimeout(()=>n(new Error("timeout")),30000))]);
@@ -65,7 +67,7 @@ function sorted(a){const f=pref(),c={name:(x,y)=>x.name.localeCompare(y.name,"zh
 /* ---------- 網址 ---------- */
 const enc=a=>a.map(encodeURIComponent).join("/");
 const toHash=v=>v.t==="dir"?"b/"+enc([v.l,...v.p]):v.t==="search"?"s/"+enc([v.sc||"*",v.q]):v.t==="dupes"?"dupes/"+enc([v.sc||"*"]):v.t;
-function fromHash(h){try{const a=String(h||"").replace(/^#/,"").split("/").map(decodeURIComponent);if(a[0]==="b"&&a[1])return{t:"dir",l:a[1],p:a.slice(2)};if(a[0]==="s")return{t:"search",sc:a[1]||"*",q:a[2]||""};if(a[0]==="dupes")return{t:"dupes",sc:a[1]||"*"};if(["recent","jobs","home"].includes(a[0]))return{t:a[0]}}catch(e){}return null}
+function fromHash(h){try{const a=String(h||"").replace(/^#/,"").split("/").map(decodeURIComponent);if(a[0]==="b"&&a[1])return{t:"dir",l:a[1],p:a.slice(2)};if(a[0]==="s")return{t:"search",sc:a[1]||"*",q:a[2]||""};if(a[0]==="dupes")return{t:"dupes",sc:a[1]||"*"};if(["recent","jobs","home","health"].includes(a[0]))return{t:a[0]}}catch(e){}return null}
 function setUrl(v,rep){const h=toHash(v);if(GAS){if(google.script.history)google.script.history[rep?"replace":"push"]({y:0},null,h)}else history[rep?"replaceState":"pushState"]({},"","#"+h)}
 function home0(){return{t:"home"}}
 function fix(){if(!D)return;if(V.t==="dir"){if(!D.locs.some(l=>l.id===V.l))V=home0();while(V.p.length&&!self(li(V.l),V.p)&&F)V=Object.assign({},V,{p:V.p.slice(0,-1)})}}
@@ -123,14 +125,14 @@ function waitT(j){const cp=J.filter(k=>k.id!==j.id&&st(k).state==="copying");if(
 const sec=(k,n)=>'<button class="sh" data-a="fold" data-k="'+k+'" aria-expanded="'+!FOLD[k]+'">'+n+ic("down",DK?16:20)+"</button>";
 function side(){if(!DK)return;const a=document.activeElement,k=a&&a.closest("#side")&&(a.dataset.l||a.dataset.k);
  const nav=(t,i,n)=>'<button class="si" data-tab="'+t+'"'+(V.t===t?' aria-current="page"':"")+">"+ic(i)+'<span class="t">'+n+"</span>"+(t==="jobs"?'<em id="jb" hidden></em>':"")+"</button>";
- $("side").innerHTML='<div class="brand">儲存地圖</div>'+nav("home","home","總覽")+nav("recent","clock","最近修改")+nav("dupes","copy","重複檔案")+(CAN?nav("jobs","swap","處理進度"):"")+sec("loc","位置")+(FOLD.loc?"":D.locs.map((l,i)=>locH(i)).join(""))+'<div class="foot s mu"><button class="si sset" data-a="set">'+ic("gear")+'<span class="t">設定</span></button><span id="stamp"></span>'+(GAS&&D.app?'<br><a target="_blank" rel="noreferrer" href="'+esc(D.app)+'">安裝手機 App</a>':"")+"</div>";jobsBadge();stamp();
+ $("side").innerHTML='<div class="brand">儲存地圖</div>'+nav("home","home","總覽")+nav("recent","clock","最近修改")+nav("dupes","copy","重複檔案")+nav("health","pulse","硬碟健康")+(CAN?nav("jobs","swap","處理進度"):"")+sec("loc","位置")+(FOLD.loc?"":D.locs.map((l,i)=>locH(i)).join(""))+'<div class="foot s mu"><button class="si sset" data-a="set">'+ic("gear")+'<span class="t">設定</span></button><span id="stamp"></span>'+(GAS&&D.app?'<br><a target="_blank" rel="noreferrer" href="'+esc(D.app)+'">安裝手機 App</a>':"")+"</div>";jobsBadge();stamp();
  if(k){const e=$("side").querySelector('[data-l="'+k+'"],[data-k="'+k+'"]');if(e)e.focus()}}
 const live=()=>J.filter(j=>st(j).state!=="done").length;
 function jobsBadge(){const e=$("jb");if(e){const n=live();e.hidden=!n;e.textContent=n}}
 function tabs(){if(DK||!D)return;const t=V.t==="dir"||V.t==="search"?"home":V.t,n=live();
  $("tabs").innerHTML=MODE?[["mv","move","搬移"],["cp","copy","複製"],["inf","info","資訊"],["del","trash","刪除"]].map(x=>'<button class="tab ac" data-a="'+x[0]+'"'+(SEL.size&&(CAN||x[0]==="inf")&&!(SEL.size>1&&x[0]==="inf")?"":" disabled")+">"+ic(x[1],24)+x[2]+"</button>").join(""):
- [["home","home","總覽"],["recent","clock","最近修改"],["dupes","copy","重複"],["jobs","swap","處理進度"]].map(x=>'<button class="tab" data-tab="'+x[0]+'"'+(t===x[0]?' aria-current="page"':"")+">"+ic(x[1],24)+x[2]+(x[0]==="jobs"&&n?"<em>"+n+"</em>":"")+"</button>").join("")}
-const title=()=>V.t==="dir"?V.p.length?V.p[V.p.length-1]:D.locs[li(V.l)].name:{recent:"最近修改",dupes:"重複檔案",jobs:"處理進度",home:"總覽",search:"搜尋"}[V.t];
+ [["home","home","總覽"],["recent","clock","最近修改"],["dupes","copy","重複"],["health","pulse","健康"],["jobs","swap","處理進度"]].map(x=>'<button class="tab" data-tab="'+x[0]+'"'+(t===x[0]?' aria-current="page"':"")+">"+ic(x[1],24)+x[2]+(x[0]==="jobs"&&n?"<em>"+n+"</em>":"")+"</button>").join("")}
+const title=()=>V.t==="dir"?V.p.length?V.p[V.p.length-1]:D.locs[li(V.l)].name:{recent:"最近修改",dupes:"重複檔案",health:"硬碟健康",jobs:"處理進度",home:"總覽",search:"搜尋"}[V.t];
 const sfH=()=>'<label class="sf">'+ic("search",DK?16:20)+'<input id="q" type="search" placeholder="搜尋'+(DK?"":"檔案和資料夾")+'" aria-label="搜尋檔案和資料夾" autocomplete="off" enterkeyhint="search" value="'+esc(V.t==="search"?V.q:"")+'"><button type="button" data-a="clr" aria-label="清除搜尋"'+(V.t==="search"&&V.q?"":" hidden")+">"+ic("x",DK?16:20)+"</button></label>";
 const VW=[["list","list","列表"],["icon","grid","圖示"],["map","map","分布圖"]],SO=[["name","名稱"],["kind","種類"],["date","日期"],["size","大小"]];
 function bar(){if(!D)return;const f=pref(),dir=V.t==="dir",n=SEL.size;
@@ -142,7 +144,7 @@ function bar(){if(!D)return;const f=pref(),dir=V.t==="dir",n=SEL.size;
   if(had){$("q").focus();try{$("q").setSelectionRange(pos,pos)}catch(e){}}}
  else{const bk=dir||V.t==="search",z=n&&picked().reduce((a,x)=>a+x.size,0);
   $("bar").innerHTML='<div class="mb">'+(MODE?'<button class="rt" data-a="all">'+(n===IT.length?"取消全選":"全選")+'</button><h1 class="ct">已選 '+n+" 項 · "+gb(z)+'</h1><button class="rt" data-a="fin"><b>完成</b></button>':
-   (bk?'<button class="bk" data-a="upd" aria-label="回上一層">'+ic("left",24)+"</button>":"")+'<h1 class="'+(bk?"sub":"")+'">'+esc(title())+"</h1>"+relB("rt")+(V.t==="home"?'<button class="rt" data-a="set" aria-label="設定"><i>'+ic("gear")+"</i></button>":"")+(V.t==="jobs"||V.t==="home"?"":'<button class="rt" data-a="mm" aria-label="更多" aria-haspopup="menu"><i>'+ic("more")+"</i></button>"))+"</div>"}}
+   (bk?'<button class="bk" data-a="upd" aria-label="回上一層">'+ic("left",24)+"</button>":"")+'<h1 class="'+(bk?"sub":"")+'">'+esc(title())+"</h1>"+relB("rt")+(V.t==="home"?'<button class="rt" data-a="set" aria-label="設定"><i>'+ic("gear")+"</i></button>":"")+(V.t==="jobs"||V.t==="home"||V.t==="health"?"":'<button class="rt" data-a="mm" aria-label="更多" aria-haspopup="menu"><i>'+ic("more")+"</i></button>"))+"</div>"}}
 /* 選了東西才出現的動作列。從選單進來的（右鍵、每列的 ⋯）只用選單，不再疊一條 */
 let VIA=false,HAD=false;
 function viaMenu(x){const on=SEL.has(IT[x].id);HAD=on&&!VIA;VIA=true;if(on)acts();else pick(x,null,true)}
@@ -186,6 +188,7 @@ function items(){if(V.t==="dir")return sorted(kids(li(V.l),V.p));
 function body(){if(!D)return;const b=$("body"),i=V.t==="dir"?li(V.l):0,l=D.locs[i];document.body.classList.toggle("sel",MODE);let h="";
  if(V.t==="home"){b.innerHTML=(DK?"":sfH()+(canInstall()?'<button class="b2 inst" data-a="ins">'+ic("phone")+"加到手機主畫面</button>":""))+remH()+nowH()+'<div class="tiles">'+D.locs.map((x,k)=>tile(k)).join("")+"</div>"+(DK?"":'<p class="s mu" id="stamp" style="margin:18px 4px"></p>'+(GAS&&D.app?'<p style="margin:0 4px"><a href="'+esc(D.app)+'" target="_blank" rel="noreferrer" style="color:var(--act);text-decoration:none;display:inline-block;padding:10px 0">安裝手機 App</a></p>':""));stamp();return}
  if(V.t==="jobs"){b.innerHTML='<div class="narrow">'+jobsH()+"</div>";return}
+ if(V.t==="health"){b.innerHTML='<div class="narrow hl">'+healthH()+"</div>";return}
  h="";
  if(V.t==="dir"){const s=self(i,V.p);h+='<div class="sum mu" id="sum">'+(!DK&&V.p.length?esc([l.name,...V.p.slice(0,-1)].join(" › "))+"<br>":"")+(s?gb(s.size)+(s.only>1e6?" · "+gb(s.only)+" 沒有備份":""):"")+(l.on?"":" · 硬碟沒接上，這是 "+ago(l.scan)+"的目錄")+"</div>"}else h+='<div class="sum mu" id="sum"></div>';
  if(!DK)h=sfH()+h;if(V.t==="search")h+=capsH();if(V.t==="dupes")h+=dupCapsH();
@@ -296,6 +299,63 @@ const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==="MacI
 const canInstall=()=>PWA&&!DK&&!STANDALONE()&&!!K;
 const kLink=()=>location.origin+location.pathname+"#k="+btoa(unescape(encodeURIComponent(JSON.stringify(K)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 function dd(h){const d=$("dlg");d.className="del set";$("dc").innerHTML=(DK?"":'<div class="hd"></div>')+'<div class="dd">'+h+"</div>";if(!d.open)d.showModal();const f=d.querySelector(".bt .b1,.bt .b2");if(f)f.focus()}
+/* ---------- 硬碟健康 ---------- */
+let HW=7;
+/* 常見的寫入大戶和可以怎麼做（比對 App 名稱） */
+const HTIP=[
+ [/^虛擬機器$/,"在 Mac 裡跑的虛擬機器（例如 Claude、Docker、Parallels、UTM）寫進它的虛擬硬碟。用完把那個 App 關掉就會停。"],
+ [/fileproviderd/,"macOS 幫雲端硬碟（Google 雲端硬碟、iCloud、Dropbox 等）下載和存放檔案的服務。打開或同步大檔案時會寫很多；少設一些「可離線使用」的資料夾會少一點。"],
+ [/^iCloud 雲碟$/,"iCloud 雲碟在下載或同步檔案。可以在系統設定 › Apple 帳號 › iCloud › iCloud 雲碟，打開「最佳化 Mac 儲存空間」。"],
+ [/^Spotlight 索引$/,"Spotlight 在幫新檔案建立搜尋索引。接上新硬碟或搬了大量檔案時會暫時變多，做完就會停。"],
+ [/^照片分析$/,"「照片」在分析人物和場景，做完就會停。"],
+ [/^時光機器$/,"時光機器在備份，會先在 Mac 上存本機快照。"],
+ [/^系統更新$/,"macOS 在下載或安裝更新。"],
+ [/^儲存地圖$/,"儲存地圖自己。平常只寫目錄，很少；把檔案搬或複製到這台 Mac 時才會多。"],
+ [/Premiere|After Effects|Media Encoder|Audition|Adobe/,"Adobe 的媒體快取（Media Cache）。可以把它移到外接硬碟：Premiere 在 Settings › Media Cache 改 Media Cache Files 的位置；After Effects 在 Settings › Media & Disk Cache 改 Disk Cache 的位置。也可以按 Delete Unused 清掉。"],
+ [/DaVinci|Resolve/,"DaVinci Resolve 的快取和代理檔。在 Project Settings › Master Settings 把快取位置改到外接硬碟。"],
+ [/Final Cut/,"Final Cut Pro 的轉檔和算圖檔，存在資料庫裡。把資料庫放到外接硬碟就不會寫在 Mac 上。"],
+ [/Google Drive/,"Google 雲端硬碟會把打開過、或設成離線的檔案存一份在 Mac。在雲端硬碟的偏好設定把「我的雲端硬碟」設成「串流檔案」，並少設一些離線資料夾。"],
+ [/Chrome|Edge|Brave|Arc|Safari|Firefox|Opera|Vivaldi/,"瀏覽器會一直寫快取、記錄和分頁狀態。分頁開很多、常看影片時特別多；關掉用不到的分頁、偶爾整個重開會少一點。"],
+ [/Spotify|KKBOX|Music|音樂|Podcasts/,"下載的歌曲和播放快取。在 App 的設定裡清快取，或少下載一些。"],
+ [/Photos|照片|Lightroom|Capture One/,"匯入、分析或編輯照片時寫很多，做完就會停。一直很多的話，可以把圖庫放到外接硬碟。"],
+ [/LINE|Telegram|WhatsApp|Messenger|Discord|Slack|WeChat|Teams|Zoom/,"聊天記錄和收到的圖片影片。可以在 App 裡清快取，或關掉自動下載。"],
+ [/Xcode|Simulator|Docker|node|python|Code|Cursor|java|gradle|swift/i,"開發工具編譯和暫存的檔案。專案大、常編譯時會寫很多。"],
+ [/Dropbox|OneDrive|iCloud|bird|Synology/,"雲端同步會把檔案下載到 Mac。可以改成只在需要時下載。"],
+ [/Claude/,"Claude 的對話記錄和暫存檔。"]];
+const hTip=n=>{const t=HTIP.find(x=>x[0].test(n));return t?t[1]:""};
+const SYSN="系統程式";
+function hLife(x,avg){if(x.used==null||x.used<1||!x.written||!avg)return null;return(100-x.used)*(x.written/x.used)/avg/365}
+function hAvg(d){const a=(d||[]).slice(-7).filter(x=>x[1]>0);return a.length?a.reduce((s,x)=>s+x[1],0)/a.length:0}
+function hScore(x){if(x.warn||x.passed===false||/fail/i.test(x.status||""))return["有問題","one"];if(x.used!=null)return[Math.max(0,100-x.used)+"%",x.used>=90?"one":x.used>=50?"":"good"];if(/verified/i.test(x.status||""))return["正常","good"];return["看不到","na"]}
+function hChart(d){const mx=Math.max(...d.map(x=>x[1]),1),w=100/d.length;return'<svg class="hch" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="最近 '+d.length+' 天每天寫入量">'+d.map((x,i)=>{const h=x[1]/mx*38;return'<rect x="'+(i*w+w*.15).toFixed(2)+'" y="'+(40-Math.max(h,x[1]?.6:0)).toFixed(2)+'" width="'+(w*.7).toFixed(2)+'" height="'+Math.max(h,x[1]?.6:0).toFixed(2)+'" rx=".6"><title>'+x[0].slice(5).replace("-","/")+"："+gb(x[1])+"</title></rect>"}).join("")+'</svg><div class="hax s mu"><span>'+d[0][0].slice(5).replace("-","/")+"</span><span>最多一天 "+gb(mx)+"</span><span>"+d[d.length-1][0].slice(5).replace("-","/")+"</span></div>"}
+function healthH(){const H=D.health;if(!H)return empty("pulse","還沒有資料","Mac 下次執行儲存地圖時就會開始記錄，大約 15 分鐘後出現");
+ const row=(k,v)=>v==null||v===""?"":"<div><dt>"+k+"</dt><dd>"+v+"</dd></div>";let h="";
+ const card=l=>{const x=H.disks[l.id];if(!x)return"";const sc=hScore(x),avg=hAvg(x.daily),life=hLife(x,avg),w7=(x.daily||[]).slice(-7).reduce((s,y)=>s+y[1],0),warn=[];
+  if(x.media_err>0)warn.push("記錄到 "+x.media_err.toLocaleString()+" 次讀寫錯誤。重要的檔案建議盡快另外備份。");
+  if(x.spare!=null&&x.spare_min!=null&&x.spare<=x.spare_min)warn.push("備用空間快用完了，硬碟可能很快會出問題。");
+  if(x.warn)warn.push("硬碟自己回報了警告，建議盡快備份。");
+  if(x.passed===false||/fail/i.test(x.status||""))warn.push("SMART 檢查沒有通過，建議盡快備份並換硬碟。");
+  if(x.temp>=70)warn.push("溫度偏高（"+x.temp+"°C），放在通風的地方。");
+  const how=x.how==="smartctl"?"":!H.tool?'<p class="s mu">裝了 smartmontools 就能看到磨損程度、通電時數和溫度。</p><div class="bt" style="justify-content:flex-start"><button class="b2" data-a="hcp">拷貝安裝指令</button></div>':x.bus==="USB"?'<p class="s mu">這顆硬碟透過 USB 外接盒接上，Mac 讀不到它內部的健康資料，只記錄寫入量。</p>':'<p class="s mu">這顆硬碟沒有提供健康資料，只記錄寫入量。</p>';
+  return'<section class="card hc"><div class="hh">'+ic(LI[l.kind],24)+'<div class="x"><b>'+esc(l.name)+"</b>"+(x.model?'<span class="s mu">'+esc(x.model)+"</span>":"")+'</div><div class="hs"><b class="'+sc[1]+'">'+sc[0]+'</b><span class="s mu">'+(x.used!=null?"剩下的壽命":"健康狀態")+"</span></div></div>"+
+   (warn.length?'<div class="hw">'+ic("info")+"<div>"+warn.map(esc).join("<br>")+"</div></div>":"")+
+   "<dl>"+row("磨損",x.used!=null?x.used+"%":null)+row("總共寫入",x.written?gb(x.written):null)+row("通電時間",x.hours!=null?(x.hours>=48?Math.round(x.hours/24).toLocaleString()+" 天":x.hours+" 小時"):null)+row("溫度",x.temp!=null?x.temp+"°C":null)+row("最近 "+Math.min(7,(x.daily||[]).length||1)+" 天寫入",gb(w7))+row(l.kind==="disk"?"接上時平均每天":"平均每天",avg?gb(avg):"還在記錄")+row("照這個用量",life==null?null:life>20?"還能用 20 年以上":"大約還能用 "+(life<1?Math.max(1,Math.round(life*12))+" 個月":life.toFixed(life<3?1:0)+" 年"))+"</dl>"+
+   (x.daily&&x.daily.length>1?hChart(x.daily):"")+how+(l.kind==="disk"&&!l.on?'<p class="s mu">現在沒接上。上面是 '+ago(x.t)+"的資料。</p>":"")+"</section>"};
+ const macL=D.locs.filter(l=>l.kind==="mac"),others=D.locs.filter(l=>l.kind==="disk").map(card).join("");
+ h+=macL.map(card).join("")||'<p class="mu">還沒讀到這台 Mac 的硬碟資料。</p>';
+ const mac=D.locs.find(l=>l.kind==="mac"),mx=mac&&H.disks[mac.id],k=HW===7?1:2;
+ let ap=(H.apps||[]).map(a=>[a[0],a[k]]).filter(a=>a[1]>0);
+ const tot=mx&&mx.daily?mx.daily.slice(-HW).reduce((s,y)=>s+y[1],0):0,sum=ap.reduce((s,a)=>s+a[1],0);
+ if(tot>sum*1.05)ap.push([SYSN,tot-sum]);ap.sort((a,b)=>b[1]-a[1]);ap=ap.slice(0,15);
+ const big=Math.max(...ap.map(a=>a[1]),1),all=Math.max(tot,sum,1);
+ const per=tot/Math.max(1,Math.min(HW,H.days||1)),lvl=per>5e10?["很多","one"]:per>2e10?["偏多",""]:["正常","good"];
+ h+='<section class="sys"><div class="hhd"><h2>誰一直在寫這台 Mac 的硬碟</h2><div class="seg" role="group" aria-label="期間">'+[[7,"7 天"],[30,"30 天"]].map(x=>'<button data-a="hw" data-w="'+x[0]+'" aria-pressed="'+(HW===x[0])+'">'+x[1]+"</button>").join("")+"</div></div>"+
+  '<p class="s mu">固態硬碟的壽命是被「寫入」用掉的。'+(tot?"這 "+Math.min(HW,H.days||1)+" 天共寫入 "+gb(tot)+"，平均每天 "+gb(per)+'，算<span class="'+lvl[1]+'">'+lvl[0]+"</span>。":"")+"點一項看可以怎麼減少。</p>"+
+  (ap.length?'<div class="card">'+ap.map(a=>{const t=a[0]===SYSN?"macOS 本身：Spotlight 索引、時光機器、系統更新，還有記憶體不夠時寫到硬碟的暫存。這一項一直很大，通常是記憶體不夠用，少開一些 App 或分頁會好一點。看不到個別程式的數字。":hTip(a[0]),pc=Math.round(a[1]/all*100),
+   s1='<span class="sn">'+(t?ic("right",16):'<i class="sp"></i>')+'<span class="x"><span>'+esc(a[0])+'</span></span></span><span class="sz">'+gb(a[1])+'<span class="s mu"> · '+(pc<1?"<1":pc)+'%</span></span><span class="zb"><i style="width:'+(a[1]/big*100).toFixed(1)+'%"></i></span>';
+   return t?"<details><summary>"+s1+'</summary><p class="s mu htp">'+esc(t)+"</p></details>":'<div class="sr">'+s1+"</div>"}).join("")+"</div>":'<p class="mu">還在記錄，過一陣子再來看。</p>')+
+  '<p class="s mu">從 '+esc((H.since||"").slice(5).replace("-","/"))+" 開始記錄，只算 Mac 開著、儲存地圖有在跑的時間。"+(H.t?"上次更新："+ago(H.t)+"。":"")+"</p></section>"+(others?'<h2 class="hx">外接硬碟</h2>'+others:"");
+ return h}
 function settings(){const row=(k,v)=>'<div><dt>'+k+"</dt><dd>"+v+"</dd></div>",btn=(a,t,c)=>'<button class="srow'+(c?" "+c:"")+'" data-a="'+a+'">'+t+"</button>";
  const how=GAS?"雲端版，用你的 Google 帳號登入":LOCAL?"直接讀這台 Mac 上的目錄":K?"已連接到你的目錄":"還沒連接";
  dd('<h2>設定</h2><dl>'+row("連線",esc(how))+(D?row("Mac 上次回報",esc(ago(D.check))):"")+row("介面版本",esc(BUILD))+"</dl>"+
@@ -328,6 +388,7 @@ const A={retry:()=>{err="";ban();D?poll():loadData()},fold:b=>{FOLD[b.dataset.k]
  clr:()=>{A.upd()},clean:()=>{const ids=J.filter(j=>st(j).state==="done").map(j=>j.id);if(ids.length)quick(ids,"clearJobs",[JSON.stringify(ids)])},
  ins:()=>installGuide(),insp:()=>{ins.prompt();ins.userChoice.then(()=>{ins=null;draw()})},
  set:()=>settings(),setun:()=>unlink(),
+ hw:b=>{HW=+b.dataset.w;body()},hcp:()=>{const t="brew install smartmontools";(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("已拷貝，貼到 Mac 的「終端機」按 Enter"),()=>toast("請手動輸入：brew install smartmontools"))},
  setunok:()=>{$("dlg").close();K=null;try{localStorage.removeItem("sm_key")}catch(e){}if("caches"in window)caches.delete("sm-data").catch(()=>{});D=null;F=null;draw();toast("已解除連接")},
  setcp:()=>{const t=kLink();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("已拷貝連接連結"),()=>{dd('<h2>連接連結</h2><p class="s mu">長按下面的文字拷貝：</p><p class="cmd">'+esc(t)+'</p><div class="bt"><button class="b1" data-a="dc">好</button></div>')})},
  setca:()=>{caches.delete("sm-data").then(()=>toast("已清除。下次會重新從雲端讀目錄"),()=>toast("清除失敗"))},
@@ -393,7 +454,7 @@ addEventListener("beforeinstallprompt",e=>{e.preventDefault();ins=e;if(D&&V.t===
 /* ---------- 開始 ---------- */
 function start(h){V=fromHash(h)||home0();setUrl(V,true);draw();
  if(LOCAL){loadData().then(()=>{loadFiles();poll()});return}if(PWA&&!K)return;
- Promise.all([kept("data"),kept("state"),kept("files")]).then(a=>{if(!D&&a[0]){if(a[1]){const o=JSON.parse(a[1]);J=o.q&&o.q.jobs||[];S=o.s||S;QT=o.c||null}SM_DATA(JSON.parse(a[0]));if(a[2]&&!F)SM_FILES(JSON.parse(a[2]))}if(!D)loadData();return poll()}).then(()=>{if(D)loadFiles();let l=false;try{l=sessionStorage.getItem("sm_re")==="1";sessionStorage.removeItem("sm_re")}catch(e){}askScan(l)})}
+ Promise.all([kept("data"),kept("state"),kept("files")]).then(a=>{if(!D&&a[0]){if(a[1]){const o=JSON.parse(a[1]);J=o.q&&o.q.jobs||[];S=o.s||S;QT=o.c||null}SM_DATA(JSON.parse(a[0]));if(a[2]&&!F)unz(a[2]).then(f=>{if(!F)SM_FILES(f)}).catch(()=>{})}if(!D)loadData();return poll()}).then(()=>{if(D)loadFiles();let l=false;try{l=sessionStorage.getItem("sm_re")==="1";sessionStorage.removeItem("sm_re")}catch(e){}askScan(l)})}
 if(PWA){const k=location.hash.split("#k=")[1];if(k){const o=keyOf(k);if(o)LS.set("sm_key",o);history.replaceState({},"",location.pathname)}K=LS.get("sm_key",null);if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}
 shell();
 if(GAS&&google.script.history){google.script.history.setChangeHandler(e=>back(e.location.hash));google.script.url.getLocation(l=>start(l.hash))}else{addEventListener("popstate",()=>back(location.hash));start(location.hash)}

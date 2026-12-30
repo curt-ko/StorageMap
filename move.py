@@ -13,7 +13,7 @@ BORN = time.time()
 def stale():
     """程式檔案被更新過（裝了新版）：讓這次先停，Mac 1 分鐘內用新版接著做"""
     try:
-        return any(os.path.getmtime(os.path.join(HERE, n)) > BORN for n in ("move.py", "scan.py"))
+        return any(os.path.getmtime(os.path.join(HERE, n)) > BORN for n in ("move.py", "scan.py", "health.py"))
     except OSError:
         return False           # 傳雲端時 Mac 至少留這麼多
 TMP = ".搬移中"

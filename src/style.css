@@ -271,3 +271,30 @@ body.m{--card2:var(--card)}
 button.cell.oth{cursor:pointer;text-align:left;font:inherit;color:inherit}button.cell.oth:hover{box-shadow:inset 0 0 0 1px var(--ink2)}
 .m .set .dd,.m .set{font-size:1rem}
 .b1.rb{background:#d70015}
+/* ---------- 硬碟健康 ---------- */
+.hl .hc{padding:16px 18px;margin:0 0 16px;border-radius:14px}
+.hl .hh{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.hl .hh>svg{color:var(--act);flex:none}
+.hl .hh .x{flex:1;min-width:0;display:flex;flex-direction:column}
+.hl .hh .x .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl .hs{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.hl .hs b{font-size:1.75rem;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.hl .hw{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin:0 0 10px;border-radius:10px;background:var(--track);color:var(--warn);font-size:.875rem;font-weight:600}
+.hl .hw svg{flex:none;margin-top:1px}
+.hl dl{display:block;border-top:1px solid var(--line);margin:0 0 12px;min-height:0;text-align:left}
+.hl dl>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}
+.hl dt{display:block;color:var(--ink2);flex:none}
+.hl dd{margin:0;padding:0;text-align:right;font-variant-numeric:tabular-nums}
+.hl .hch{display:block;width:100%;height:64px;fill:var(--act);margin-top:4px}
+.hl .hch rect:hover{fill:var(--ink)}
+.hl .hax{display:flex;justify-content:space-between;gap:8px;margin:4px 0 8px}
+.hl .hc .bt{margin-top:8px}
+.hl .sys{margin-top:8px}
+.hl .hhd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.hl .hhd h2{margin:0}
+.hl .htp{margin:0;padding:2px 14px 12px 40px;line-height:1.55}
+.hl .sys .sz .s{font-weight:400}
+.m .hl .hs b{font-size:1.5rem}
+.hl .hs b.na{font-size:1.0625rem;color:var(--ink2);font-weight:600}
+.hl .hx{font-size:17px;margin:28px 0 10px}
+.hl>.sys{margin:28px 0 8px}
