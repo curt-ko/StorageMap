@@ -355,6 +355,13 @@ button.cell.oth{cursor:pointer;text-align:left;font:inherit;color:inherit}button
 .hl .hs b.na{font-size:1.0625rem;color:var(--ink2);font-weight:600}
 .hl .hx{font-size:17px;margin:28px 0 10px}
 .hl>.sys{margin:28px 0 8px}
+.hl .hc>*+*{border-top:0}
+.hl .hc dl{margin-bottom:0}
+.hl .hn{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 0}
+.hl .hn p{margin:0}
+.hl .hn button{flex:none}
+.m .hl .hn:has(button){flex-direction:column;align-items:stretch}
+.hl .hch{margin-top:12px}
 </style></head><body>
 <div id="app"></div><nav id="tabs" aria-label="主要頁面"></nav>
 <div id="mask" hidden></div><div id="menu" role="menu" hidden></div>
@@ -660,7 +667,7 @@ function askDel(its){its=tops(its);const e=pre(its);if(e)return toast(e);DEL=its
  const d=$("dlg");d.className="del";d.setAttribute("aria-label","刪除");$("dc").innerHTML=(DK?"":'<div class="hd"></div>')+'<div class="dd"><h2>刪除'+(its.length>1?" ":"")+esc(nm)+"？</h2><p class=\"mu\">"+gb(z)+"，在 "+esc(ls.map(l=>l.name).join("、"))+"</p>"+(pair&&!u?"":bk1)+(pair?'<p class="warn"><b>注意：你選的東西可能互為備份，全部刪掉就一份都不剩。</b></p>':"")+(twin?'<p class="warn"><b>注意：另一個位置也排了刪除，裡面可能有「'+esc(mid(twin.name,24))+"」的備份。別把兩份都刪掉。</b></p>":"")+(z?SAME1:"")+
  '<p class="mu">'+(ls.some(l=>l.kind==="cloud")?"雲端的會放進 Google 雲端硬碟的垃圾桶，30 天後自動永久刪除。":"")+(ls.some(l=>l.kind!=="cloud")?"會放進"+(ls.some(l=>l.kind==="disk")?"那顆硬碟":" Mac ")+"的垃圾桶，在 Finder 清空之前都救得回來。":"")+"清空垃圾桶後才會空出空間。"+(off1.length?esc(off1.join("、"))+" 接上後才會執行。":"")+'</p><div class="bt"><button class="b2" data-a="dc">取消</button><button class="b1 rb" data-a="delok">丟到垃圾桶</button></div></div>';if(!d.open)d.showModal();d.querySelector(".b2").focus()}
 /* ---------- 設定 ---------- */
-const BUILD="2026.12.31 01:03";
+const BUILD="2026.12.31 01:16";
 const STANDALONE=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;
 const canInstall=()=>PWA&&!DK&&!STANDALONE()&&!!K;
@@ -703,7 +710,7 @@ function healthH(){const H=D.health;if(!H)return empty("pulse","還沒有資料"
   if(x.warn)warn.push("硬碟自己回報了警告，建議盡快備份。");
   if(x.passed===false||/fail/i.test(x.status||""))warn.push("SMART 檢查沒有通過，建議盡快備份並換硬碟。");
   if(x.temp>=70)warn.push("溫度偏高（"+x.temp+"°C），放在通風的地方。");
-  const how=x.how==="smartctl"?"":!H.tool?'<p class="s mu">裝了 smartmontools 就能看到磨損程度、通電時數和溫度。</p><div class="bt" style="justify-content:flex-start"><button class="b2" data-a="hcp">拷貝安裝指令</button></div>':x.bus==="USB"?'<p class="s mu">這顆硬碟透過 USB 外接盒接上，Mac 讀不到它內部的健康資料，只記錄寫入量。</p>':'<p class="s mu">這顆硬碟沒有提供健康資料，只記錄寫入量。</p>';
+  const note=t=>'<p class="s mu hn">'+t+"</p>",how=x.how==="smartctl"?"":!H.tool?'<div class="hn"><p class="s mu">裝了 smartmontools 就能看到磨損程度、通電時數和溫度。</p><button class="b2" data-a="hcp">拷貝安裝指令</button></div>':!x.tool?note("smartmontools 裝好了，幾分鐘內會讀到磨損程度、通電時數和溫度。"):x.bus==="USB"?note("這顆硬碟透過 USB 外接盒接上，Mac 讀不到它內部的健康資料，只記錄寫入量。"):note("這顆硬碟沒有提供健康資料，只記錄寫入量。");
   return'<section class="card hc"><div class="hh">'+ic(LI[l.kind],24)+'<div class="x"><b>'+esc(l.name)+"</b>"+(x.model?'<span class="s mu">'+esc(x.model)+"</span>":"")+'</div><div class="hs"><b class="'+sc[1]+'">'+sc[0]+'</b><span class="s mu">'+(x.used!=null?"剩下的壽命":"健康狀態")+"</span></div></div>"+
    (warn.length?'<div class="hw">'+ic("info")+"<div>"+warn.map(esc).join("<br>")+"</div></div>":"")+
    "<dl>"+row("磨損",x.used!=null?x.used+"%":null)+row("總共寫入",x.written?gb(x.written):null)+row("通電時間",x.hours!=null?(x.hours>=48?Math.round(x.hours/24).toLocaleString()+" 天":x.hours+" 小時"):null)+row("溫度",x.temp!=null?x.temp+"°C":null)+row("最近 "+Math.min(7,(x.daily||[]).length||1)+" 天寫入",gb(w7))+row(l.kind==="disk"?"接上時平均每天":"平均每天",avg?gb(avg):"還在記錄")+row("照這個用量",life==null?null:life>20?"還能用 20 年以上":"大約還能用 "+(life<1?Math.max(1,Math.round(life*12))+" 個月":life.toFixed(life<3?1:0)+" 年"))+"</dl>"+

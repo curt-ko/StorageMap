@@ -298,3 +298,10 @@ button.cell.oth{cursor:pointer;text-align:left;font:inherit;color:inherit}button
 .hl .hs b.na{font-size:1.0625rem;color:var(--ink2);font-weight:600}
 .hl .hx{font-size:17px;margin:28px 0 10px}
 .hl>.sys{margin:28px 0 8px}
+.hl .hc>*+*{border-top:0}
+.hl .hc dl{margin-bottom:0}
+.hl .hn{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 0}
+.hl .hn p{margin:0}
+.hl .hn button{flex:none}
+.m .hl .hn:has(button){flex-direction:column;align-items:stretch}
+.hl .hch{margin-top:12px}

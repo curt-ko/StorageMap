@@ -261,9 +261,9 @@ def sample(force=False):
     sm = h.setdefault("smart", {})
     for lid, (d, info) in where.items():
         x = sm.get(lid, {})
-        if force or now - x.get("t", 0) > SMART_EVERY or x.get("disk") != d or x.get("v") != SV:
+        if force or now - x.get("t", 0) > SMART_EVERY or x.get("disk") != d or x.get("v") != SV or x.get("tool") != bool(smartctl()):
             x = smart(info, d)
-            x.update(t=now, disk=d, v=SV)
+            x.update(t=now, disk=d, v=SV, tool=bool(smartctl()))
             hist = sm.get(lid, {}).get("hist", [])
             if x.get("used") is not None or x.get("written"):
                 if not hist or hist[-1][0] != day(now):
